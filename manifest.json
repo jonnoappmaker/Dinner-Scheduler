@@ -1,0 +1,16 @@
+{
+  "name": "Christmas Day Cooking Manager",
+  "short_name": "Dinner Schedule",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3448/3448099.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
