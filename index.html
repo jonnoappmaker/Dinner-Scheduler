@@ -214,6 +214,27 @@
           <input id="edit-temp" type="text" placeholder="e.g. 180°C fan" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400" />
         </div>
 
+        <!-- Linked Steps Picker -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">Linked Steps</label>
+            <button
+              id="btn-clear-links"
+              type="button"
+              class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition"
+            >
+              Clear all
+            </button>
+          </div>
+          <div
+            id="edit-linked-list"
+            class="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 flex flex-col gap-1"
+          ></div>
+          <p class="text-[11px] text-slate-400 mt-1">
+            Links sync both ways so related steps appear on each other's card.
+          </p>
+        </div>
+
         <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Notes / Details</label>
           <textarea id="edit-notes" rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Optional instructions..."></textarea>
@@ -880,6 +901,60 @@
         }
       }
 
+      // Build checkbox picker for linked steps inside the Edit/Add modal
+      function renderLinkedPicker(currentTaskId, selectedIds) {
+        const container = document.getElementById('edit-linked-list');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const others = state.tasks
+          .filter((t) => t.id !== currentTaskId)
+          .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+        if (others.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'text-xs text-slate-400 px-1 py-1';
+          empty.textContent = 'No other steps available to link yet.';
+          container.appendChild(empty);
+          return;
+        }
+
+        const selectedSet = new Set(selectedIds || []);
+        others.forEach((t) => {
+          const label = document.createElement('label');
+          label.className = 'flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-white cursor-pointer text-xs text-slate-800 transition';
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = t.id;
+          cb.checked = selectedSet.has(t.id);
+          cb.className = 'edit-link-cb h-4 w-4 accent-green-600 rounded shrink-0 cursor-pointer';
+
+          const text = document.createElement('span');
+          text.className = 'truncate flex-1';
+          text.innerHTML = '<span class="font-bold text-slate-500 tabular-nums">' + (t.time || '--:--') + '</span> · ' + t.title;
+
+          label.appendChild(cb);
+          label.appendChild(text);
+          container.appendChild(label);
+        });
+      }
+
+      // Keep links symmetrical (if A links to B, B links to A)
+      function syncTwoWayLinks(taskId, newLinkedIds) {
+        const newSet = new Set(newLinkedIds);
+        state.tasks.forEach((other) => {
+          if (other.id === taskId) return;
+          other.linkedIds = Array.isArray(other.linkedIds) ? other.linkedIds : [];
+          const hasLink = other.linkedIds.includes(taskId);
+          if (newSet.has(other.id) && !hasLink) {
+            other.linkedIds.push(taskId);
+          } else if (!newSet.has(other.id) && hasLink) {
+            other.linkedIds = other.linkedIds.filter((lid) => lid !== taskId);
+          }
+        });
+      }
+
       // Modals
       function openTaskModal(task) {
         const isNew = !task;
@@ -893,6 +968,8 @@
         document.getElementById('edit-has-temp').checked = isNew ? false : !!task.hasTemp;
         document.getElementById('edit-temp').value = isNew ? '' : (task.temp || '');
         document.getElementById('edit-notes').value = isNew ? '' : (task.notes || '');
+
+        renderLinkedPicker(isNew ? null : task.id, isNew ? [] : (task.linkedIds || []));
 
         document.getElementById('edit-duration-wrap').classList.toggle('hidden', !document.getElementById('edit-has-timer').checked);
         document.getElementById('edit-temp-wrap').classList.toggle('hidden', !document.getElementById('edit-has-temp').checked);
@@ -948,6 +1025,11 @@
         document.getElementById('btn-close-linked').addEventListener('click', function () {
           document.getElementById('modal-linked').classList.add('hidden');
         });
+        document.getElementById('btn-clear-links').addEventListener('click', function () {
+          document.querySelectorAll('.edit-link-cb').forEach((cb) => {
+            cb.checked = false;
+          });
+        });
 
         document.getElementById('edit-has-timer').addEventListener('change', function (e) {
           document.getElementById('edit-duration-wrap').classList.toggle('hidden', !e.target.checked);
@@ -967,6 +1049,7 @@
           const hasTemp = document.getElementById('edit-has-temp').checked;
           const temp = document.getElementById('edit-temp').value.trim();
           const notes = document.getElementById('edit-notes').value.trim();
+          const linkedIds = Array.from(document.querySelectorAll('.edit-link-cb:checked')).map((cb) => cb.value);
 
           if (!title) return;
 
@@ -981,13 +1064,16 @@
               existing.hasTemp = hasTemp;
               existing.temp = hasTemp ? temp : '';
               existing.notes = notes;
+              existing.linkedIds = linkedIds;
               if (existing.status === 'upcoming' && hasTimer) {
                 existing.remainingSecs = durationMins * 60;
               }
+              syncTwoWayLinks(existing.id, linkedIds);
             }
           } else {
+            const newId = 't_' + Date.now();
             state.tasks.push({
-              id: 't_' + Date.now(),
+              id: newId,
               title,
               time,
               where,
@@ -997,11 +1083,12 @@
               temp: hasTemp ? temp : '',
               notes,
               critical: false,
-              linkedIds: [],
+              linkedIds,
               status: 'upcoming',
               remainingSecs: hasTimer ? durationMins * 60 : 0,
               addedSecs: 0
             });
+            syncTwoWayLinks(newId, linkedIds);
           }
 
           saveState();
@@ -1012,7 +1099,14 @@
         document.getElementById('btn-delete-task').addEventListener('click', function () {
           const id = document.getElementById('edit-id').value;
           if (!id) return;
-          state.tasks = state.tasks.filter((t) => t.id !== id);
+          state.tasks = state.tasks
+            .filter((t) => t.id !== id)
+            .map((t) => {
+              if (Array.isArray(t.linkedIds)) {
+                t.linkedIds = t.linkedIds.filter((lid) => lid !== id);
+              }
+              return t;
+            });
           saveState();
           closeTaskModal();
           render();
