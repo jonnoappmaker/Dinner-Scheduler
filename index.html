@@ -199,15 +199,27 @@
     </section>
   </main>
 
-  <!-- GLOBAL CUSTOMISE TOGGLE BUTTON (Bottom Right) -->
-  <button
-    id="btn-toggle-customise"
-    type="button"
-    class="customise-exempt fixed bottom-5 right-4 sm:right-6 z-40 px-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-lg flex items-center gap-2 transition active:scale-95"
-  >
-    <span id="customise-icon">✎</span>
-    <span id="customise-label">Customise</span>
-  </button>
+  <!-- BOTTOM FLOATING CONTROLS: Live Cook Mode + Global Customise -->
+  <div class="customise-exempt fixed bottom-5 right-4 sm:right-6 z-40 flex items-center gap-2">
+    <button
+      id="btn-toggle-live-cook"
+      type="button"
+      class="px-3.5 py-2.5 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-bold shadow-lg flex items-center gap-1.5 transition active:scale-95"
+      title="Toggle approaching countdowns and Due Now badges"
+    >
+      <span id="live-cook-dot" class="h-2 w-2 rounded-full bg-slate-300"></span>
+      <span id="live-cook-label">Live Cook: Off</span>
+    </button>
+
+    <button
+      id="btn-toggle-customise"
+      type="button"
+      class="px-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-lg flex items-center gap-2 transition active:scale-95"
+    >
+      <span id="customise-icon">✎</span>
+      <span id="customise-label">Customise</span>
+    </button>
+  </div>
 
   <!-- TASK EDITOR MODAL -->
   <div id="modal-task" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
@@ -713,6 +725,7 @@
       let state = {
         eta: DEFAULT_ETA,
         tasks: JSON.parse(JSON.stringify(DEFAULT_TASKS)),
+        liveCookMode: false,
         customiseMode: false,
         expandedId: null
       };
@@ -867,6 +880,7 @@
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.tasks)) {
             state.eta = typeof parsed.eta === 'string' && parsed.eta ? parsed.eta : DEFAULT_ETA;
+            state.liveCookMode = !!parsed.liveCookMode;
             state.tasks = parsed.tasks.map((t) => ({
               targetEndTime: null,
               alarmRinging: false,
@@ -883,6 +897,7 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
             eta: state.eta,
+            liveCookMode: state.liveCookMode,
             tasks: state.tasks
           }));
         } catch (err) {
@@ -921,6 +936,12 @@
       }
 
       function getUpcomingTimeDisplay(task) {
+        if (!state.liveCookMode) {
+          return {
+            text: task.time || '--:--',
+            isApproaching: false
+          };
+        }
         const secsLeft = getSecsUntilScheduledStart(task.time);
         if (secsLeft !== null && secsLeft <= APPROACHING_WINDOW_SECS) {
           if (secsLeft <= 0) {
@@ -1209,16 +1230,32 @@
 
       function render() {
         document.body.classList.toggle('customise-mode', state.customiseMode);
+
+        const liveCookBtn = document.getElementById('btn-toggle-live-cook');
+        const liveCookLabel = document.getElementById('live-cook-label');
+        const liveCookDot = document.getElementById('live-cook-dot');
+        if (liveCookBtn && liveCookLabel && liveCookDot) {
+          if (state.liveCookMode) {
+            liveCookBtn.className = 'px-3.5 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white border border-red-700 text-xs sm:text-sm font-bold shadow-lg flex items-center gap-1.5 transition active:scale-95';
+            liveCookDot.className = 'h-2 w-2 rounded-full bg-white animate-pulse';
+            liveCookLabel.textContent = 'Live Cook: On';
+          } else {
+            liveCookBtn.className = 'px-3.5 py-2.5 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-bold shadow-lg flex items-center gap-1.5 transition active:scale-95';
+            liveCookDot.className = 'h-2 w-2 rounded-full bg-slate-300';
+            liveCookLabel.textContent = 'Live Cook: Off';
+          }
+        }
+
         const toggleBtn = document.getElementById('btn-toggle-customise');
         const toggleLabel = document.getElementById('customise-label');
         const addBtn = document.getElementById('btn-add-step');
 
         if (toggleBtn && toggleLabel) {
           if (state.customiseMode) {
-            toggleBtn.className = 'customise-exempt fixed bottom-5 right-4 sm:right-6 z-40 px-4 py-2.5 rounded-full bg-green-600 hover:bg-green-700 text-white text-sm font-bold shadow-lg flex items-center gap-2 transition active:scale-95';
+            toggleBtn.className = 'px-4 py-2.5 rounded-full bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm font-bold shadow-lg flex items-center gap-2 transition active:scale-95';
             toggleLabel.textContent = 'Done Editing';
           } else {
-            toggleBtn.className = 'customise-exempt fixed bottom-5 right-4 sm:right-6 z-40 px-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-lg flex items-center gap-2 transition active:scale-95';
+            toggleBtn.className = 'px-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-lg flex items-center gap-2 transition active:scale-95';
             toggleLabel.textContent = 'Customise';
           }
         }
@@ -1377,6 +1414,12 @@
           render();
         });
 
+        document.getElementById('btn-toggle-live-cook').addEventListener('click', function () {
+          state.liveCookMode = !state.liveCookMode;
+          saveState();
+          render();
+        });
+
         document.getElementById('btn-toggle-customise').addEventListener('click', function () {
           state.customiseMode = !state.customiseMode;
           render();
@@ -1503,6 +1546,7 @@
         document.getElementById('btn-reset-defaults').addEventListener('click', function () {
           stopAlarmLoop();
           state.eta = DEFAULT_ETA;
+          state.liveCookMode = false;
           state.tasks = JSON.parse(JSON.stringify(DEFAULT_TASKS));
           state.expandedId = null;
           saveState();
