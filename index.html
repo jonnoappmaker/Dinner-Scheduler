@@ -35,6 +35,22 @@
       border-style: dashed !important;
       border-color: #94A3B8 !important;
     }
+    @keyframes alarmPulse {
+      0%, 100% {
+        border-color: #DC2626;
+        box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35);
+      }
+      50% {
+        border-color: #EF4444;
+        box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.12);
+      }
+    }
+    .alarm-ringing {
+      animation: alarmPulse 1s infinite;
+      border-width: 2px !important;
+      border-color: #DC2626 !important;
+      background-color: #FEF2F2 !important;
+    }
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -50,7 +66,29 @@
 </head>
 <body class="bg-white text-slate-900 min-h-screen flex flex-col selection:bg-green-100 pb-24">
 
-  <!-- HEADER: Target Meal Time (ETA) + Current Time Clock -->
+  <!-- ALARM BANNER (visible whenever one or more timers are ringing) -->
+  <div
+    id="alarm-banner"
+    class="hidden sticky top-0 z-50 bg-red-600 text-white px-4 py-3 shadow-md"
+  >
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-lg shrink-0">🔔</span>
+        <span id="alarm-banner-text" class="text-sm sm:text-base font-extrabold truncate">
+          Timer finished!
+        </span>
+      </div>
+      <button
+        id="btn-stop-all-alarms"
+        type="button"
+        class="px-4 py-1.5 rounded-xl bg-white text-red-700 hover:bg-red-50 active:scale-95 text-xs sm:text-sm font-extrabold shadow-sm transition shrink-0"
+      >
+        Stop Alarm
+      </button>
+    </div>
+  </div>
+
+  <!-- HEADER: Target Meal Time (ETA) + Current Time Clock + Wake Lock Toggle -->
   <header class="sticky top-0 z-30 bg-white border-b border-slate-200 px-3 sm:px-6 py-3.5">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3 sm:gap-5 flex-wrap">
@@ -89,6 +127,18 @@
             --:--:--
           </span>
         </div>
+      </div>
+
+      <!-- Subtle utility controls: Keep Screen Awake + Test Alarm -->
+      <div class="dim-target flex items-center gap-2">
+        <button
+          id="btn-wake-lock"
+          type="button"
+          class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] sm:text-xs font-bold transition active:scale-95"
+          title="Prevent phone screen from dimming during cooking"
+        >
+          Screen Awake: Off
+        </button>
       </div>
     </div>
   </header>
@@ -329,6 +379,9 @@
           linkedIds: ['t2', 't9'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -345,6 +398,9 @@
           linkedIds: ['t1', 't6', 't16'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -361,6 +417,9 @@
           linkedIds: ['t7', 't8', 't13'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -377,6 +436,9 @@
           linkedIds: ['t5', 't7'],
           status: 'upcoming',
           remainingSecs: 10 * 60,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -393,6 +455,9 @@
           linkedIds: ['t4', 't7'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -409,6 +474,9 @@
           linkedIds: ['t2', 't16'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -425,6 +493,9 @@
           linkedIds: ['t3', 't5'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -441,6 +512,9 @@
           linkedIds: ['t3'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -457,6 +531,9 @@
           linkedIds: ['t1'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -473,6 +550,9 @@
           linkedIds: ['t13'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -489,6 +569,9 @@
           linkedIds: ['t15'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -505,6 +588,9 @@
           linkedIds: [],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -521,6 +607,9 @@
           linkedIds: ['t3', 't10'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -537,6 +626,9 @@
           linkedIds: [],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -553,6 +645,9 @@
           linkedIds: ['t11'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -569,6 +664,9 @@
           linkedIds: ['t2', 't6'],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -585,6 +683,9 @@
           linkedIds: [],
           status: 'upcoming',
           remainingSecs: 0,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         },
         {
@@ -601,6 +702,9 @@
           linkedIds: [],
           status: 'upcoming',
           remainingSecs: 210,
+          targetEndTime: null,
+          alarmRinging: false,
+          alarmDismissed: false,
           addedSecs: 0
         }
       ];
@@ -612,6 +716,148 @@
         expandedId: null
       };
 
+      // Audio + Alarm loop + Wake Lock
+      let audioCtx = null;
+      let alarmLoopHandle = null;
+      let wakeLockSentinel = null;
+      let wakeLockWanted = false;
+
+      function unlockAudio() {
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+        } catch (err) {
+          console.warn('Audio unlock skipped:', err);
+        }
+      }
+
+      function playAlarmBeep() {
+        try {
+          unlockAudio();
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          // Three crisp kitchen-timer beeps
+          [0, 0.22, 0.44].forEach((offset) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(880, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(1046.5, now + offset + 0.08);
+            gain.gain.setValueAtTime(0.001, now + offset);
+            gain.gain.linearRampToValueAtTime(0.35, now + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.18);
+          });
+        } catch (err) {
+          console.warn('Beep error:', err);
+        }
+      }
+
+      function startAlarmLoop() {
+        if (alarmLoopHandle) return;
+        playAlarmBeep();
+        if (navigator.vibrate) {
+          try { navigator.vibrate([250, 150, 250, 150, 400]); } catch (_) {}
+        }
+        alarmLoopHandle = setInterval(() => {
+          const anyRinging = state.tasks.some((t) => t.status === 'active' && t.alarmRinging);
+          if (!anyRinging) {
+            stopAlarmLoop();
+            return;
+          }
+          playAlarmBeep();
+          if (navigator.vibrate) {
+            try { navigator.vibrate([250, 150, 250]); } catch (_) {}
+          }
+        }, 1600);
+      }
+
+      function stopAlarmLoop() {
+        if (alarmLoopHandle) {
+          clearInterval(alarmLoopHandle);
+          alarmLoopHandle = null;
+        }
+        if (navigator.vibrate) {
+          try { navigator.vibrate(0); } catch (_) {}
+        }
+      }
+
+      function requestNotificationPermission() {
+        try {
+          if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      function fireNotification(task) {
+        try {
+          if ('Notification' in window && Notification.permission === 'granted') {
+            const n = new Notification('Christmas Dinner Timer Done!', {
+              body: task.title + (task.where ? ' (' + task.where + ')' : ''),
+              requireInteraction: true,
+              tag: 'xmas-timer-' + task.id
+            });
+            n.onclick = function () {
+              window.focus();
+              n.close();
+            };
+          }
+        } catch (_) {}
+      }
+
+      function updateWakeLockButton() {
+        const btn = document.getElementById('btn-wake-lock');
+        if (!btn) return;
+        if (!('wakeLock' in navigator)) {
+          btn.classList.add('hidden');
+          return;
+        }
+        if (wakeLockSentinel) {
+          btn.textContent = 'Screen Awake: On';
+          btn.className = 'px-3 py-1.5 rounded-xl border border-green-300 bg-green-50 text-green-800 text-[11px] sm:text-xs font-bold transition active:scale-95';
+        } else {
+          btn.textContent = 'Screen Awake: Off';
+          btn.className = 'px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] sm:text-xs font-bold transition active:scale-95';
+        }
+      }
+
+      async function acquireWakeLock() {
+        try {
+          if ('wakeLock' in navigator && wakeLockWanted && !wakeLockSentinel) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => {
+              wakeLockSentinel = null;
+              updateWakeLockButton();
+            });
+          }
+        } catch (_) {
+          wakeLockSentinel = null;
+        }
+        updateWakeLockButton();
+      }
+
+      function toggleWakeLock() {
+        wakeLockWanted = !wakeLockWanted;
+        if (wakeLockWanted) {
+          acquireWakeLock();
+        } else if (wakeLockSentinel) {
+          wakeLockSentinel.release().catch(() => {});
+          wakeLockSentinel = null;
+          updateWakeLockButton();
+        } else {
+          updateWakeLockButton();
+        }
+      }
+
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
@@ -619,7 +865,12 @@
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.tasks)) {
             state.eta = typeof parsed.eta === 'string' && parsed.eta ? parsed.eta : DEFAULT_ETA;
-            state.tasks = parsed.tasks;
+            state.tasks = parsed.tasks.map((t) => ({
+              targetEndTime: null,
+              alarmRinging: false,
+              alarmDismissed: false,
+              ...t
+            }));
           }
         } catch (err) {
           console.warn('Could not load saved state:', err);
@@ -673,6 +924,25 @@
         el.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
       }
 
+      function updateAlarmBanner() {
+        const banner = document.getElementById('alarm-banner');
+        const text = document.getElementById('alarm-banner-text');
+        if (!banner || !text) return;
+        const ringing = state.tasks.filter((t) => t.status === 'active' && t.alarmRinging);
+        if (ringing.length === 0) {
+          banner.classList.add('hidden');
+          stopAlarmLoop();
+          return;
+        }
+        banner.classList.remove('hidden');
+        if (ringing.length === 1) {
+          text.textContent = 'Done: ' + ringing[0].title;
+        } else {
+          text.textContent = ringing.length + ' timers finished!';
+        }
+        startAlarmLoop();
+      }
+
       function renderHeader() {
         const etaEl = document.getElementById('eta-display');
         const badgeEl = document.getElementById('eta-status-badge');
@@ -694,12 +964,16 @@
         if (customBtn) {
           customBtn.classList.toggle('hidden', !state.customiseMode);
         }
+        updateAlarmBanner();
       }
 
       function buildCard(task) {
         const isExpanded = state.expandedId === task.id;
+        const isRinging = task.status === 'active' && task.alarmRinging;
         const card = document.createElement('article');
-        card.className = 'task-card rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm flex flex-col gap-2 transition hover:border-slate-300';
+        card.className =
+          'task-card rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm flex flex-col gap-2 transition hover:border-slate-300' +
+          (isRinging ? ' alarm-ringing' : '');
 
         // Top row: time + title + temp icon
         const top = document.createElement('div');
@@ -778,9 +1052,17 @@
             btn.className = 'w-full py-2 rounded-xl bg-green-600 hover:bg-green-700 active:scale-95 text-white text-xs sm:text-sm font-bold transition';
             btn.textContent = task.hasTimer ? 'Start (' + (task.durationMins || 0) + 'm)' : 'Set Active';
             btn.addEventListener('click', function () {
+              unlockAudio();
+              requestNotificationPermission();
               task.status = 'active';
-              if (task.hasTimer && (!task.remainingSecs || task.remainingSecs <= 0)) {
-                task.remainingSecs = (task.durationMins || 1) * 60;
+              task.alarmRinging = false;
+              task.alarmDismissed = false;
+              if (task.hasTimer) {
+                const secs = task.remainingSecs > 0 ? task.remainingSecs : (task.durationMins || 1) * 60;
+                task.remainingSecs = secs;
+                task.targetEndTime = Date.now() + secs * 1000;
+              } else {
+                task.targetEndTime = null;
               }
               saveState();
               render();
@@ -791,16 +1073,35 @@
               const timerEl = document.createElement('div');
               timerEl.setAttribute('data-timer-id', task.id);
               timerEl.className = 'text-center text-xl sm:text-2xl font-extrabold tabular-nums ' + (task.remainingSecs === 0 ? 'text-red-600' : 'text-slate-900');
-              timerEl.textContent = formatTimer(task.remainingSecs);
+              timerEl.textContent = task.alarmRinging ? '00:00 · DONE!' : formatTimer(task.remainingSecs);
               actions.appendChild(timerEl);
+
+              if (task.alarmRinging) {
+                const stopBtn = document.createElement('button');
+                stopBtn.type = 'button';
+                stopBtn.className = 'w-full py-1.5 rounded-lg bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-bold transition';
+                stopBtn.textContent = 'Stop Alarm';
+                stopBtn.addEventListener('click', function () {
+                  task.alarmRinging = false;
+                  task.alarmDismissed = true;
+                  saveState();
+                  render();
+                });
+                actions.appendChild(stopBtn);
+              }
 
               const nudgeBtn = document.createElement('button');
               nudgeBtn.type = 'button';
               nudgeBtn.className = 'w-full py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 text-xs font-bold transition';
               nudgeBtn.textContent = '+1 min';
               nudgeBtn.addEventListener('click', function () {
-                task.remainingSecs += 60;
+                unlockAudio();
+                const baseMs = task.targetEndTime && task.targetEndTime > Date.now() ? task.targetEndTime : Date.now();
+                task.targetEndTime = baseMs + 60000;
+                task.remainingSecs = Math.max(1, Math.ceil((task.targetEndTime - Date.now()) / 1000));
                 task.addedSecs = (task.addedSecs || 0) + 60;
+                task.alarmRinging = false;
+                task.alarmDismissed = false;
                 saveState();
                 render();
               });
@@ -818,6 +1119,9 @@
             doneBtn.textContent = 'Done';
             doneBtn.addEventListener('click', function () {
               task.status = 'completed';
+              task.alarmRinging = false;
+              task.alarmDismissed = true;
+              task.targetEndTime = null;
               saveState();
               render();
             });
@@ -830,6 +1134,9 @@
             restoreBtn.addEventListener('click', function () {
               task.status = 'upcoming';
               task.remainingSecs = (task.durationMins || 0) * 60;
+              task.targetEndTime = null;
+              task.alarmRinging = false;
+              task.alarmDismissed = false;
               task.addedSecs = 0;
               saveState();
               render();
@@ -1010,6 +1317,19 @@
       }
 
       function bindEvents() {
+        document.getElementById('btn-wake-lock').addEventListener('click', toggleWakeLock);
+        document.getElementById('btn-stop-all-alarms').addEventListener('click', function () {
+          state.tasks.forEach((t) => {
+            if (t.alarmRinging) {
+              t.alarmRinging = false;
+              t.alarmDismissed = true;
+            }
+          });
+          stopAlarmLoop();
+          saveState();
+          render();
+        });
+
         document.getElementById('btn-toggle-customise').addEventListener('click', function () {
           state.customiseMode = !state.customiseMode;
           render();
@@ -1067,6 +1387,7 @@
               existing.linkedIds = linkedIds;
               if (existing.status === 'upcoming' && hasTimer) {
                 existing.remainingSecs = durationMins * 60;
+                existing.targetEndTime = null;
               }
               syncTwoWayLinks(existing.id, linkedIds);
             }
@@ -1086,6 +1407,9 @@
               linkedIds,
               status: 'upcoming',
               remainingSecs: hasTimer ? durationMins * 60 : 0,
+              targetEndTime: null,
+              alarmRinging: false,
+              alarmDismissed: false,
               addedSecs: 0
             });
             syncTwoWayLinks(newId, linkedIds);
@@ -1130,6 +1454,7 @@
           closeEtaModal();
         });
         document.getElementById('btn-reset-defaults').addEventListener('click', function () {
+          stopAlarmLoop();
           state.eta = DEFAULT_ETA;
           state.tasks = JSON.parse(JSON.stringify(DEFAULT_TASKS));
           state.expandedId = null;
@@ -1137,25 +1462,61 @@
           closeEtaModal();
           render();
         });
+
+        // Re-sync timers and wake lock the instant you unlock the phone or switch back to this tab
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            tickTimers();
+            updateClock();
+            if (wakeLockWanted) acquireWakeLock();
+          }
+        });
+        window.addEventListener('focus', function () {
+          tickTimers();
+          updateClock();
+        });
       }
 
       function tickTimers() {
-        let anyTicked = false;
+        const now = Date.now();
+        let needsFullRender = false;
+        let anyChanged = false;
+
         state.tasks.forEach((t) => {
-          if (t.status === 'active' && t.hasTimer && t.remainingSecs > 0) {
-            t.remainingSecs -= 1;
-            anyTicked = true;
-            const el = document.querySelector('[data-timer-id="' + t.id + '"]');
-            if (el) {
-              el.textContent = formatTimer(t.remainingSecs);
-              if (t.remainingSecs === 0) {
-                el.classList.add('text-red-600');
-                el.classList.remove('text-slate-900');
+          if (t.status === 'active' && t.hasTimer) {
+            if (!t.targetEndTime && t.remainingSecs > 0) {
+              t.targetEndTime = now + t.remainingSecs * 1000;
+            }
+            if (t.targetEndTime) {
+              const newRemaining = Math.max(0, Math.ceil((t.targetEndTime - now) / 1000));
+              if (newRemaining !== t.remainingSecs) {
+                t.remainingSecs = newRemaining;
+                anyChanged = true;
+              }
+              if (newRemaining === 0 && !t.alarmRinging && !t.alarmDismissed) {
+                t.alarmRinging = true;
+                needsFullRender = true;
+                anyChanged = true;
+                fireNotification(t);
+              }
+              const el = document.querySelector('[data-timer-id="' + t.id + '"]');
+              if (el && !t.alarmRinging) {
+                el.textContent = formatTimer(t.remainingSecs);
+                if (t.remainingSecs === 0) {
+                  el.classList.add('text-red-600');
+                  el.classList.remove('text-slate-900');
+                }
               }
             }
           }
         });
-        if (anyTicked) saveState();
+
+        if (anyChanged) saveState();
+        if (needsFullRender) {
+          render();
+        } else {
+          updateAlarmBanner();
+        }
       }
 
       function initApp() {
@@ -1164,6 +1525,7 @@
           bindEvents();
           render();
           updateClock();
+          updateWakeLockButton();
           setInterval(updateClock, 1000);
           setInterval(tickTimers, 1000);
         } catch (err) {
