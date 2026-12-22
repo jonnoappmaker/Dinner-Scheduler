@@ -129,7 +129,7 @@
         </div>
       </div>
 
-      <!-- Subtle utility controls: Keep Screen Awake + Test Alarm -->
+      <!-- Subtle utility controls: Keep Screen Awake -->
       <div class="dim-target flex items-center gap-2">
         <button
           id="btn-wake-lock"
@@ -362,6 +362,7 @@
     (function () {
       const STORAGE_KEY = 'xmas_cooking_manager_v2';
       const DEFAULT_ETA = '13:00';
+      const APPROACHING_WINDOW_SECS = 10 * 60; // 10 minutes
 
       // Shifted 40 minutes earlier from the original 13:40:00 spreadsheet baseline
       const DEFAULT_TASKS = [
@@ -736,25 +737,26 @@
         }
       }
 
+      // Classic urgent digital alarm clock: sharp 4-beep square-wave burst
       function playAlarmBeep() {
         try {
           unlockAudio();
           if (!audioCtx) return;
           const now = audioCtx.currentTime;
-          // Three crisp kitchen-timer beeps
-          [0, 0.22, 0.44].forEach((offset) => {
+          const burstOffsets = [0, 0.12, 0.24, 0.36];
+          burstOffsets.forEach((offset) => {
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(880, now + offset);
-            osc.frequency.exponentialRampToValueAtTime(1046.5, now + offset + 0.08);
-            gain.gain.setValueAtTime(0.001, now + offset);
-            gain.gain.linearRampToValueAtTime(0.35, now + offset + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(1950, now + offset);
+            gain.gain.setValueAtTime(0.0001, now + offset);
+            gain.gain.linearRampToValueAtTime(0.45, now + offset + 0.008);
+            gain.gain.setValueAtTime(0.45, now + offset + 0.075);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.095);
             osc.connect(gain);
             gain.connect(audioCtx.destination);
             osc.start(now + offset);
-            osc.stop(now + offset + 0.18);
+            osc.stop(now + offset + 0.1);
           });
         } catch (err) {
           console.warn('Beep error:', err);
@@ -765,7 +767,7 @@
         if (alarmLoopHandle) return;
         playAlarmBeep();
         if (navigator.vibrate) {
-          try { navigator.vibrate([250, 150, 250, 150, 400]); } catch (_) {}
+          try { navigator.vibrate([200, 100, 200, 100, 200, 100, 200]); } catch (_) {}
         }
         alarmLoopHandle = setInterval(() => {
           const anyRinging = state.tasks.some((t) => t.status === 'active' && t.alarmRinging);
@@ -775,9 +777,9 @@
           }
           playAlarmBeep();
           if (navigator.vibrate) {
-            try { navigator.vibrate([250, 150, 250]); } catch (_) {}
+            try { navigator.vibrate([200, 100, 200, 100, 200]); } catch (_) {}
           }
-        }, 1600);
+        }, 1000);
       }
 
       function stopAlarmLoop() {
@@ -908,6 +910,36 @@
         return pad(Math.floor(total / 60)) + ':' + pad(total % 60);
       }
 
+      // Compute seconds remaining until a task's scheduled HH:MM start time today
+      function getSecsUntilScheduledStart(timeStr) {
+        if (!timeStr || !timeStr.includes(':')) return null;
+        const parts = timeStr.split(':').map(Number);
+        if (Number.isNaN(parts[0]) || Number.isNaN(parts[1])) return null;
+        const now = new Date();
+        const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parts[0], parts[1], 0, 0);
+        return Math.round((target.getTime() - now.getTime()) / 1000);
+      }
+
+      function getUpcomingTimeDisplay(task) {
+        const secsLeft = getSecsUntilScheduledStart(task.time);
+        if (secsLeft !== null && secsLeft <= APPROACHING_WINDOW_SECS) {
+          if (secsLeft <= 0) {
+            return {
+              text: '00:00 · Due now',
+              isApproaching: true
+            };
+          }
+          return {
+            text: 'Starts in ' + formatTimer(secsLeft),
+            isApproaching: true
+          };
+        }
+        return {
+          text: task.time || '--:--',
+          isApproaching: false
+        };
+      }
+
       function getCriticalDelayMins() {
         return state.tasks.reduce((sum, t) => {
           if (t.critical && t.addedSecs > 0) {
@@ -967,6 +999,14 @@
         updateAlarmBanner();
       }
 
+      function applyUpcomingTimeBadgeStyle(el, isApproaching) {
+        if (isApproaching) {
+          el.className = 'text-sm sm:text-base font-extrabold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2 py-0.5 tabular-nums';
+        } else {
+          el.className = 'text-sm sm:text-base font-extrabold text-slate-800 bg-slate-100 rounded-lg px-2 py-0.5 tabular-nums';
+        }
+      }
+
       function buildCard(task) {
         const isExpanded = state.expandedId === task.id;
         const isRinging = task.status === 'active' && task.alarmRinging;
@@ -987,11 +1027,18 @@
         left.className = 'min-w-0 flex-1';
 
         const meta = document.createElement('div');
-        meta.className = 'flex flex-wrap items-center gap-1.5 mb-0.5';
+        meta.className = 'flex flex-wrap items-center gap-1.5 mb-1';
 
         const timeSpan = document.createElement('span');
-        timeSpan.className = 'text-[11px] sm:text-xs font-bold text-slate-500 tabular-nums';
-        timeSpan.textContent = task.time || '--:--';
+        if (task.status === 'upcoming') {
+          const info = getUpcomingTimeDisplay(task);
+          timeSpan.setAttribute('data-upcoming-time-id', task.id);
+          applyUpcomingTimeBadgeStyle(timeSpan, info.isApproaching);
+          timeSpan.textContent = info.text;
+        } else {
+          timeSpan.className = 'text-[11px] sm:text-xs font-bold text-slate-500 tabular-nums';
+          timeSpan.textContent = task.time || '--:--';
+        }
         meta.appendChild(timeSpan);
 
         if (task.where) {
@@ -1483,6 +1530,16 @@
         let anyChanged = false;
 
         state.tasks.forEach((t) => {
+          // Update approaching countdown badges on Up Next cards
+          if (t.status === 'upcoming') {
+            const upEl = document.querySelector('[data-upcoming-time-id="' + t.id + '"]');
+            if (upEl) {
+              const info = getUpcomingTimeDisplay(t);
+              upEl.textContent = info.text;
+              applyUpcomingTimeBadgeStyle(upEl, info.isApproaching);
+            }
+          }
+
           if (t.status === 'active' && t.hasTimer) {
             if (!t.targetEndTime && t.remainingSecs > 0) {
               t.targetEndTime = now + t.remainingSecs * 1000;
